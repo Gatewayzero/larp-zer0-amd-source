@@ -1,0 +1,7 @@
+The DualSense code in this folder (haptics.rs, playstation.rs, ps5_trigger.rs, sdl.rs, speaker.rs,
+edge_*.rs, ps5_tuning/, sdl/weapon_names.rs) and crates/larp-loader/src/vehicle_notch.rs,
+vehicle_speed.rs and crates/larp-hle/src/vehicle.rs come from LARP DualSense,
+https://github.com/iPrintScreen/larp-duelsense (commit 788eaf21).
+
+Copyright (c) 2026 iPrintScreen for the DualSense Edge additions.
+Licensed under the GNU General Public License, version 3 (see LICENSE at the root).
