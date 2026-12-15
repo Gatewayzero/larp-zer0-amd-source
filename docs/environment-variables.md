@@ -160,7 +160,7 @@ Set these in `Larp\bin\launch.ps1` (or in your shell before running `larp.exe ru
 | `LARP_JOIN_WAKE_MS` | milliseconds, 1 to 1000 | `12` | The under/over mark of `LARP_JOIN_WAKE`'s counters. |
 | `LARP_KEEP_DISPLAY_ON` | `0` or unset | on | Windows keeps the display and the PC awake while the game's window runs (a gamepad is not input to Windows). `0` leaves Windows its timers. |
 
-### SAS additions
+### Keyboard and mouse, phone web apps, trainer
 | Variable | Values | Default | Description |
 |---|---|---|---|
 | `SAS_KBM` | `0`, `1` | the controls file's `enabled` (on) | SAS keyboard and mouse: the keys by `controls.ini`, the mouse turning the camera itself, its own key caps. Off: the layer's own mouse and keyboard (`LARP_CONTROLS`). |
