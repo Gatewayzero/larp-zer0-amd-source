@@ -1,10 +1,10 @@
 # larp-Zer0-AMD — source of the 1.1.0 release candidates
 
 This tree is the **complete source of `bin\larp.exe`** in the `larp-Zer0-AMD` package
-releases `1.1.0-rc1`/`1.1.0-rc2`. It is `SASKOMANDO`'s **SAS CNF LARP launcher** source
-(branch `sas`, on larp-amd 4.7.3, built 15.12.2026 — see that project's `BUILD.txt`),
-taken as it was published and changed in exactly the places listed below. Everything
-else is upstream code.
+releases `1.1.0-rc1`, `1.1.0-rc2` and `1.1.0-rc3`. It is `SASKOMANDO`'s **SAS CNF LARP
+launcher** source (branch `sas`, on larp-amd 4.7.3, built 15.12.2026 — see that project's
+`BUILD.txt`), taken as it was published and changed in exactly the places listed below.
+Everything else is upstream code.
 
 ## Build
 
@@ -12,8 +12,8 @@ Requirements: Windows 10/11 x64, Rust stable (`rust-toolchain.toml` pins 1.98.1)
 Visual Studio 2022 C++ build tools, Windows 10/11 SDK (`dxc.exe`).
 
 ```powershell
-$env:LARP_RELEASE_VERSION = "1.1.0-rc2"   # the version the layer reports
-$env:VODKA_BUILD_ID      = "1.1.0-rc2"
+$env:LARP_RELEASE_VERSION = "1.1.0-rc3"   # the version the layer reports
+$env:VODKA_BUILD_ID      = "1.1.0-rc3"
 cargo build --release -p larp              # -> target\release\larp.exe
 ```
 
@@ -46,6 +46,43 @@ Binary and shader set belong together.
    screen list (`TILES` 4 → 3): YouTube, DuckDuckGo and this package's own tile remain.
 5. `crates/larp-hle/src/phone/sas-icon.rgba` — this package's phone tile picture
    (256×256 RGBA8, LightCraft "GateZer0").
+6. `crates/larp-hle/src/modules/gameinput/mouse.rs`
+   - new `note_raw_motion(dx, dy)`: one raw mouse report becomes the stick path's counts
+     (`RAW_DX`/`RAW_DY`), the vehicle camera's activity, the prompts that follow the mouse
+     and the direct camera's share (`mousehook::add_motion`). Both the window message
+     handler and the reader on its own thread call it, so the motion is counted once.
+   - `register_raw_mouse()` does not register while that reader is asked
+     (`mouse_raw::asked()`): `RegisterRawInputDevices` replaces the registration for the
+     same device within one process, so the later call of the two would silence the other.
+7. `crates/larp-hle/src/modules/gameinput/mouse_raw.rs` — its `WM_INPUT` handler calls
+   `note_raw_motion()` besides `cam_mouse::add()`, and `asked()` is `pub(crate)` so that
+   `mouse.rs` can see it.
+8. `crates/larp-hle/src/modules/gameinput/sas.rs` — `start()` starts that reader when SAS'
+   own input is off and the layer's is on (`enabled() || mouse::mnk_enabled()`); upstream it
+   ran for SAS' input only.
+
+### Why 6–8 are there (measured, not guessed)
+
+With `controls = mnk` the mouse turned the camera through `crates/larp-hle/src/mousehook.rs`,
+but its counts came from the layer's own Raw Input registration on the **title's window**
+(`mouse.rs`, `hwndTarget = hwnd`, `dwFlags: 0`). The title pumps its window messages once per
+frame, so the reports were delivered in one lump per frame. With `LARP_LOOK_TRACE` (a
+temporary build, not part of this tree) the numbers were:
+
+| measurement | value |
+|---|---|
+| raw reports in the last 20 % of a frame interval | 93 % (median position 0.91) |
+| reports per active millisecond | median 11, max 17 (a 1000 Hz mouse sends 1) |
+| frames that received no report at all | 36.7 % |
+| hand-outs to the camera with `dx = 0` | 36.7 % |
+| motion lost or counted twice | 0 (`dropped` 0, second-camera latch 0) |
+
+Frame pacing was even at the same time (median 24.4–28.7 ms, jitter median 0.5–1.2 ms), so the
+stutter was in the input path, not in the picture. The reader in `mouse_raw.rs` already ran on
+its own thread with its own message window (`CreateWindowExW(HWND_MESSAGE)`,
+`RIDEV_INPUTSINK`) — it just never ran for the layer's own mouse. After 6–8 the reports arrive
+as the device sends them, spread over the frame, and the camera receives the motion of the
+frame it belongs to.
 
 Nothing else was touched. The performance paths of the 4.7.3 line (deferred command lists,
 join wake, residency priorities, asynchronous residency, fed-heap upload by the CPU,

@@ -233,7 +233,7 @@ pub(crate) fn reset() {
 /// tab, controls.ini). That camera turns only by this reader's movement
 /// (`cam_mouse::add`), so without it the mouse did nothing from the launcher.
 #[cfg(windows)]
-fn asked() -> bool {
+pub(crate) fn asked() -> bool {
     match std::env::var("VICTORY_MOUSE_RAW") {
         Ok(v) => matches!(v.trim(), "1" | "on" | "true"),
         Err(_) => larp_loader::cam_mouse::asked(),
@@ -313,6 +313,10 @@ mod windows {
                 if mouse.usFlags & MOUSE_MOVE_ABSOLUTE == 0 && (mouse.lLastX != 0 || mouse.lLastY != 0) {
                     super::state().add(mouse.lLastX, mouse.lLastY);
                     larp_loader::cam_mouse::add(mouse.lLastX, mouse.lLastY);
+                    // The layer's own mouse and keyboard reads the same counts: the stick path and
+                    // the direct camera both, from this thread, so the motion is counted as the
+                    // device sends it instead of once per title frame.
+                    crate::modules::gameinput::mouse::note_raw_motion(mouse.lLastX, mouse.lLastY);
                 }
             }
         }

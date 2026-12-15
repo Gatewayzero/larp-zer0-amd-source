@@ -2055,10 +2055,47 @@ pub fn look_invert_y() -> bool {
     INVERT_Y.load(Ordering::Relaxed)
 }
 
+/// Counts one raw mouse report: the stick path's accumulation, the vehicle camera's activity, the
+/// prompts that follow the mouse and the direct camera's share (`crate::mousehook`).
+///
+/// Called from this window's `WM_INPUT` and, while it runs, from the reader on its own thread
+/// (`mouse_raw`). The title drains its window messages once a frame, so the reports arrive there
+/// as one load per frame (measured: 93 % in the last 20 % of the frame interval, 36,7 % of the
+/// frames got none), which shows as a stuttering camera.
+pub(super) fn note_raw_motion(dx: i32, dy: i32) {
+    RAW_DX.fetch_add(dx, Ordering::Relaxed);
+    RAW_DY.fetch_add(dy, Ordering::Relaxed);
+    if dx == 0 && dy == 0 {
+        return;
+    }
+    crate::vehicle::note_mouse_motion();
+    if larp_game::prompts::follows_input()
+        && PROMPT_MOTION
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .moved(dx, dy, Instant::now())
+    {
+        larp_game::prompts::note_input(larp_game::prompts::InputStyle::KeyCaps);
+    }
+    // The direct camera's share (`LARP_MOUSE_CAMERA=direct`; nothing otherwise).
+    if !RIGHT_STICK_MOUSE_ACTIVE.load(Ordering::Relaxed) {
+        crate::mousehook::add_motion(dx, dy);
+    }
+}
+
 #[cfg(windows)]
 pub fn register_raw_mouse(hwnd: windows_sys::Win32::Foundation::HWND) {
     use windows_sys::Win32::UI::Input::{RAWINPUTDEVICE, RegisterRawInputDevices};
-    if !mnk_enabled() || REGISTERED.swap(true, Ordering::Relaxed) {
+    if !mnk_enabled() {
+        return;
+    }
+    // Only one registration per device per process holds: the reader on its own thread
+    // (`mouse_raw`, `RIDEV_INPUTSINK`) would be overwritten by this one. It counts the motion for
+    // the camera and the stick then, so registering here would silence it.
+    if super::mouse_raw::asked() {
+        return;
+    }
+    if REGISTERED.swap(true, Ordering::Relaxed) {
         return;
     }
     let _ = load_config();
@@ -2423,23 +2460,10 @@ pub fn handle_window_message(
                 if raw.header.dwType == RIM_TYPEMOUSE as u32 {
                     let m = unsafe { raw.data.mouse };
                     if (m.usFlags & 1) == 0 {
-                        // Relative motion
-                        RAW_DX.fetch_add(m.lLastX, Ordering::Relaxed);
-                        RAW_DY.fetch_add(m.lLastY, Ordering::Relaxed);
-                        if m.lLastX != 0 || m.lLastY != 0 {
-                            crate::vehicle::note_mouse_motion();
-                        }
-                        if larp_game::prompts::follows_input()
-                            && PROMPT_MOTION
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                                .moved(m.lLastX, m.lLastY, Instant::now())
-                        {
-                            larp_game::prompts::note_input(larp_game::prompts::InputStyle::KeyCaps);
-                        }
-                        // The direct camera's share (LARP_MOUSE_CAMERA=direct; nothing otherwise).
-                        if !RIGHT_STICK_MOUSE_ACTIVE.load(Ordering::Relaxed) {
-                            crate::mousehook::add_motion(m.lLastX, m.lLastY);
+                        // Relative motion. While the reader on its own thread runs, it counts the
+                        // motion itself (`mouse_raw`); counting it here too would double it.
+                        if !super::mouse_raw::on() {
+                            note_raw_motion(m.lLastX, m.lLastY);
                         }
                     }
                 }

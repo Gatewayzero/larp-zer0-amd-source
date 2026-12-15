@@ -564,6 +564,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sas-launcher"
+version = "1.8.0"
+dependencies = [
+ "anyhow",
+ "larp-core",
+ "larp-game",
+ "windows-sys",
+]
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

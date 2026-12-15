@@ -39,7 +39,10 @@ pub fn enabled() -> bool {
 /// Starts the raw mouse reader (the direct camera turns by its counts).
 pub fn start() {
     #[cfg(windows)]
-    if enabled() {
+    if enabled() || super::mouse::mnk_enabled() {
+        // The layer's own mouse and keyboard needs the counts on a thread of their own as well:
+        // the title drains its window messages once a frame, which bunches the raw reports
+        // (measured: 93 % of a frame's reports arrived in its last 20 %).
         mouse_raw::start_if_asked();
     }
 }
